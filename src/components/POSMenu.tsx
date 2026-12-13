@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, Fragment } from "react";
+import { useState, useRef, useEffect, useCallback, Fragment } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Minus, ArrowRight, Printer, Search, X, UtensilsCrossed, Receipt, ChefHat, Thermometer, FileText, Pencil, Trash2 } from "lucide-react";
+import { Plus, Minus, ArrowRight, Printer, Search, X, UtensilsCrossed, Receipt, ChefHat, Thermometer, FileText, Pencil, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,7 +56,14 @@ type BillPreviewState = {
   discount: string;
 };
 
-const TABLES = [...Array.from({ length: 8 }).map((_, i) => `T${i + 1}`), "Walk-in", "Takeaway", "Delivery"];
+const TABLES = [
+  ...Array.from({ length: 8 }, (_, i) => `T${i + 1}`),
+  ...Array.from({ length: 7 }, (_, i) => `${101 + i}`),
+  ...Array.from({ length: 10 }, (_, i) => `${201 + i}`),
+  "Walk-in",
+  "Takeaway",
+  "Delivery",
+];
 
 // ── Transfer Dialog Component ──
 function TransferDialog({
@@ -1312,6 +1319,30 @@ export function POSMenu({ title, items, categories, accentColorClass, accentBord
   const activeOrders = useQuery(api.orders.getActiveOrdersByOutlet, { outlet }) || [];
   const settings = useQuery(api.settings.getHotelSettings);
 
+  const tableStripRef = useRef<HTMLDivElement>(null);
+  const [canScrollTablesLeft, setCanScrollTablesLeft] = useState(false);
+  const [canScrollTablesRight, setCanScrollTablesRight] = useState(false);
+
+  const updateTableScrollButtons = useCallback(() => {
+    const el = tableStripRef.current;
+    if (!el) return;
+    setCanScrollTablesLeft(el.scrollLeft > 2);
+    setCanScrollTablesRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }, []);
+
+  useEffect(() => {
+    updateTableScrollButtons();
+    window.addEventListener("resize", updateTableScrollButtons);
+    return () => window.removeEventListener("resize", updateTableScrollButtons);
+  }, [activeOrders.length, updateTableScrollButtons]);
+
+  const scrollTableStrip = (direction: "left" | "right") => {
+    const el = tableStripRef.current;
+    if (!el) return;
+    const step = Math.max(220, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({ left: direction === "right" ? step : -step, behavior: "smooth" });
+  };
+
   const currentCart = carts[activeTable] || [];
 
   // Filter by category first, then by search
@@ -1629,9 +1660,11 @@ export function POSMenu({ title, items, categories, accentColorClass, accentBord
         </div>
 
         {/* ── Table Selector ── */}
-        <div className="mb-4">
+        <div className="mb-4 flex items-center gap-1.5">
           <div
-            className="flex flex-nowrap gap-1.5 overflow-x-auto pb-2 custom-scrollbar scrollbar-hide sm:scrollbar-default scroll-smooth w-full"
+            ref={tableStripRef}
+            onScroll={updateTableScrollButtons}
+            className="flex flex-1 min-w-0 flex-nowrap gap-1.5 overflow-x-auto pb-2 custom-scrollbar scrollbar-hide sm:scrollbar-default scroll-smooth"
           >
             {Array.from(new Set([...TABLES, ...activeOrders.map(o => o.tableNumber)])).map(t => {
               const hasActiveOrder = activeOrders.some(o => o.tableNumber === t);
@@ -1663,6 +1696,28 @@ export function POSMenu({ title, items, categories, accentColorClass, accentBord
                 {t.startsWith("T") && t.length === 2 ? `Table ${t.slice(1)}` : t}
               </button>
             )})}
+          </div>
+          <div className="flex items-center gap-1 shrink-0 pb-2">
+            <button
+              type="button"
+              onClick={() => scrollTableStrip("left")}
+              disabled={!canScrollTablesLeft}
+              aria-label="Scroll tables backward"
+              title="Scroll back"
+              className="h-9 w-9 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center text-gray-700 hover:bg-gray-50 hover:border-gray-300 disabled:opacity-35 disabled:cursor-not-allowed transition-all"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollTableStrip("right")}
+              disabled={!canScrollTablesRight}
+              aria-label="Scroll tables forward"
+              title="Scroll forward"
+              className="h-9 w-9 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center text-gray-700 hover:bg-gray-50 hover:border-gray-300 disabled:opacity-35 disabled:cursor-not-allowed transition-all"
+            >
+              <ChevronRight size={16} />
+            </button>
           </div>
         </div>
 
